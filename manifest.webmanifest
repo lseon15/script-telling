@@ -1,0 +1,17 @@
+{
+  "name": "Script-telling",
+  "short_name": "Script-telling",
+  "description": "한국어 대사를 보고 영어로 말해보는 스크립트 회화 연습 도구",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#E7E6DF",
+  "theme_color": "#E7E6DF",
+  "lang": "ko",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

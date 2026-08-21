@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="theme-color" content="#F2F0E9">
+<meta name="color-scheme" content="light only">
+<title>Script-telling</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#F2F0E9;
+  --card:#FBFAF5;
+  --ink:#1B1A15;
+  --ink-2:#78756B;
+  --line:#D8D4C7;
+  --line-2:#E5E1D6;
+  --accent:#1B1A15;
+  --shadow:rgba(27,26,21,.08);
+  --radius:0px;
+  --font-serif:'Newsreader',Georgia,'Times New Roman',serif;
+  --font-ui:'Archivo',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --font-kr:system-ui,-apple-system,'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif;
+  /* 영어는 세리프, 한글은 산세리프가 자동으로 섞이는 스택 */
+  --font-mix:'Newsreader',system-ui,-apple-system,'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',serif;
+  /* 파스텔 — 화자별 색 배정에 사용 */
+  --p0:#E9E2A6; --p1:#C2DAC7; --p2:#EAC9CF; --p3:#BAD2E5;
+  --p4:#D6CBE1; --p5:#ECC4B2; --p6:#CFE0C0; --p7:#E7D2AE;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none !important}
+html,body{margin:0;padding:0;height:100%}
+html{color-scheme:light}
+body{
+  background:var(--paper);
+  color:var(--ink);
+  font-family:var(--font-kr);
+  overscroll-behavior:none;
+  -webkit-font-smoothing:antialiased;
+}
+button{font-family:inherit;color:inherit;background:none;border:none;padding:0;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+
+#app{
+  height:100dvh;display:flex;flex-direction:column;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+/* 레퍼런스의 얇은 프레임: 콘텐츠를 감싸는 1px 테두리 */
+.frame{
+  flex:1;display:flex;flex-direction:column;min-height:0;
+  margin:8px;border:1px solid var(--line);background:var(--paper);
+}
+@media (max-width:400px){ .frame{margin:6px} }
+.screen{flex:1;display:none;flex-direction:column;min-height:0}
+.screen.on{display:flex}
+
+/* ---------- shared bits ---------- */
+.eyebrow{
+  font-family:var(--font-serif);font-style:italic;font-size:12px;letter-spacing:.02em;
+  color:var(--ink-2);
+}
+.label{
+  font-family:var(--font-ui);font-size:10px;font-weight:600;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--ink-2);
+}
+.topbar{
+  display:flex;align-items:center;gap:12px;
+  padding:15px 18px 13px;border-bottom:1px solid var(--line);
+}
+.topbar h1{
+  font-family:var(--font-mix);font-size:19px;font-weight:500;
+  letter-spacing:0;margin:0;flex:1;min-width:0;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.iconbtn{
+  width:38px;height:38px;display:grid;place-items:center;
+  border:1px solid var(--line);border-radius:var(--radius);
+  color:var(--ink-2);flex:none;background:transparent;
+}
+.iconbtn:active{transform:translateY(1px)}
+.iconbtn.bare{border:none;background:none}
+svg{display:block}
+.scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}
+
+/* ---------- home ---------- */
+.masthead{padding:30px 20px 22px;border-bottom:1px solid var(--line)}
+.wordmark{
+  font-family:var(--font-serif);font-weight:500;font-size:38px;line-height:1.02;
+  letter-spacing:-.01em;margin:10px 0 12px;
+}
+.wordmark span{font-style:italic;color:var(--ink-2)}
+.masthead p{margin:0;font-size:13px;color:var(--ink-2);line-height:1.5}
+
+.list{list-style:none;margin:0;padding:0}
+.row{
+  width:100%;text-align:left;display:flex;align-items:center;gap:15px;
+  padding:16px 20px;border-bottom:1px solid var(--line);
+}
+.row:active{background:var(--line-2)}
+.row .sw{width:44px;height:44px;flex:none;border:1px solid var(--line)}
+.row .body{flex:1;min-width:0;display:block}
+.row .t{display:block;font-family:var(--font-mix);font-size:17px;font-weight:500;line-height:1.3;margin-bottom:6px;word-break:keep-all}
+.row .m{display:block;font-family:var(--font-ui);font-size:10px;font-weight:600;color:var(--ink-2);letter-spacing:.13em;text-transform:uppercase}
+.row .arrow{color:var(--ink-2);flex:none}
+
+.empty{padding:64px 30px;text-align:center;color:var(--ink-2)}
+.empty .big{font-family:var(--font-serif);font-size:19px;color:var(--ink);margin-bottom:10px;font-weight:500}
+.empty p{font-size:13px;line-height:1.7;margin:0}
+
+.footbar{
+  display:flex;gap:10px;padding:14px 20px calc(14px + env(safe-area-inset-bottom));
+  border-top:1px solid var(--line);background:var(--paper);
+}
+.btn{
+  flex:1;padding:14px;border:1px solid var(--ink);border-radius:var(--radius);
+  font-family:var(--font-serif);font-size:15px;font-weight:500;letter-spacing:.01em;
+  display:flex;align-items:center;justify-content:center;gap:8px;background:transparent;color:var(--ink);
+}
+.btn.solid{background:var(--ink);color:var(--paper)}
+.btn.ghost{border-color:var(--line);color:var(--ink-2);flex:none;padding:14px 16px}
+.btn:active{transform:translateY(1px)}
+.btn.kr{font-family:var(--font-kr);font-size:14px;font-weight:500}
+
+/* ---------- mode select ---------- */
+.modewrap{padding:22px 20px 8px}
+.modecard{
+  width:100%;text-align:left;display:flex;align-items:stretch;gap:0;background:var(--card);
+  border:1px solid var(--line);border-radius:var(--radius);
+  margin-bottom:12px;position:relative;overflow:hidden;min-height:76px;
+}
+.modecard:disabled{opacity:.4}
+.modecard:not(:disabled):active{transform:translateY(1px)}
+.modecard .sw{width:64px;flex:none;border-right:1px solid var(--line)}
+.modecard .mbody{flex:1;min-width:0;padding:15px 16px 14px;display:flex;flex-direction:column;justify-content:center}
+.modecard .n,.modecard .c,.modecard .s{display:block}
+.modecard .h{display:flex;align-items:baseline;gap:8px}
+.modecard .n{font-size:17px;font-weight:500;font-family:var(--font-kr)}
+.modecard .c{
+  font-family:var(--font-ui);font-size:10px;font-weight:600;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-2);margin-left:auto;white-space:nowrap;
+}
+.modecard .s{font-family:var(--font-kr);font-size:11.5px;color:var(--ink-2);margin-top:6px;line-height:1.4}
+.tape{display:flex;gap:2px;margin-top:11px}
+span.tape{display:flex}
+.tape i{flex:1;height:3px;background:var(--line);border-radius:0}
+.tape i.f{background:var(--ink)}
+.metaline{padding:6px 20px 24px;font-family:var(--font-ui);font-size:10px;font-weight:600;color:var(--ink-2);letter-spacing:.12em;text-transform:uppercase}
+.dangerzone{padding:0 20px 32px;display:flex;gap:18px}
+.dangerzone button{font-family:var(--font-kr);font-size:12px;color:var(--ink-2);text-decoration:underline;text-underline-offset:3px}
+
+/* ---------- study ---------- */
+.studytop{padding:13px 18px 11px;display:flex;align-items:center;gap:14px}
+.studytop .tape{flex:1;margin:0}
+.studytop .pct{font-family:var(--font-serif);font-size:13px;color:var(--ink-2);min-width:70px;font-variant-numeric:tabular-nums}
+.stage{flex:1;display:flex;flex-direction:column;justify-content:center;padding:6px 18px 0;min-height:0}
+
+.cardwrap{flex:0 1 560px;width:100%;perspective:1600px;min-height:0}
+.flipper{
+  position:relative;width:100%;height:100%;
+  transform-style:preserve-3d;transition:transform .5s cubic-bezier(.2,.7,.2,1);
+}
+.flipper.flipped{transform:rotateY(180deg)}
+.face{
+  position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  background:var(--card);border:1px solid var(--ink);border-radius:var(--radius);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.face.back{transform:rotateY(180deg)}
+/* 화자 색 띠: 레퍼런스의 컬러 블록을 카드 상단에 얇게 */
+.face .head{
+  display:flex;align-items:center;gap:10px;padding:11px 14px;flex:none;
+  background:var(--face-tint,transparent);border-bottom:1px solid var(--ink);
+}
+.speaker{
+  font-family:var(--font-ui);font-size:10px;font-weight:600;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--ink);
+}
+.face .head .side{margin-left:auto;display:flex;gap:6px;align-items:center}
+.tag{
+  font-family:var(--font-ui);font-size:9px;font-weight:600;letter-spacing:.12em;
+  color:var(--ink);border:1px solid var(--ink);border-radius:0;padding:2px 6px;background:var(--card);
+}
+.txt{
+  flex:1;overflow-y:auto;display:flex;align-items:center;
+  padding:16px 22px 24px;
+}
+.txt p{margin:0;width:100%;word-break:keep-all}
+.kor{font-size:23px;line-height:1.55;font-weight:500;letter-spacing:-.01em}
+.frontstack{width:100%}
+.hint{
+  font-family:var(--font-serif);font-size:20px;line-height:1.7;font-weight:400;
+  color:var(--ink-2);letter-spacing:.02em;margin:20px 0 0;word-break:break-word;
+  padding-top:18px;border-top:1px dashed var(--line);font-variant-numeric:tabular-nums;
+}
+.en{font-family:var(--font-serif);font-size:24px;line-height:1.5;font-weight:400}
+.face .rule{display:none}
+
+.actions{flex:none;display:flex;gap:10px;padding:16px 0 calc(18px + env(safe-area-inset-bottom))}
+.check{
+  margin:0 auto;width:72px;height:54px;border:1px solid var(--ink);border-radius:var(--radius);
+  display:grid;place-items:center;background:var(--ink);color:var(--paper);
+}
+.check:active{transform:translateY(1px)}
+.act{
+  flex:1;padding:16px 10px;border-radius:var(--radius);border:1px solid var(--ink);
+  font-family:var(--font-serif);font-size:16px;font-weight:500;letter-spacing:.01em;background:transparent;color:var(--ink);
+}
+.act.next{background:var(--ink);color:var(--paper)}
+.act.review{border-color:var(--ink);color:var(--ink);background:transparent}
+.act.clear{border-color:var(--line);color:var(--ink-2);background:transparent;flex:.62}
+.act:active{transform:translateY(1px)}
+
+/* ---------- done ---------- */
+.done{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:34px;text-align:center;gap:12px}
+.done .k{font-family:var(--font-serif);font-size:30px;font-weight:500;letter-spacing:-.01em}
+.done .d{font-family:var(--font-kr);font-size:12.5px;color:var(--ink-2);line-height:1.9}
+
+/* ---------- modal / toast ---------- */
+.veil{
+  position:fixed;inset:0;background:rgba(20,19,14,.4);display:none;
+  align-items:flex-end;justify-content:center;z-index:40;
+}
+.veil.on{display:flex}
+.sheet{
+  width:100%;max-width:520px;background:var(--paper);border:1px solid var(--ink);border-bottom:none;
+  padding:22px 20px calc(22px + env(safe-area-inset-bottom));
+  border-radius:0;
+}
+.sheet h2{font-family:var(--font-mix);font-size:20px;margin:6px 0 6px;font-weight:500}
+.sheet p{font-size:12.5px;color:var(--ink-2);margin:0 0 16px;line-height:1.6}
+.sheet .eyebrow{margin-bottom:2px;display:block}
+.sheet input[type=text]{
+  width:100%;padding:13px;border:1px solid var(--line);background:var(--card);
+  color:var(--ink);border-radius:var(--radius);font-size:16px;font-family:var(--font-mix);margin-bottom:14px;
+}
+.sheetbtns{display:flex;gap:10px}
+#toast{
+  position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(8px);
+  background:var(--ink);color:var(--paper);font-family:var(--font-kr);font-size:12.5px;letter-spacing:.02em;
+  padding:11px 18px;border-radius:0;opacity:0;transition:opacity .18s,transform .18s;pointer-events:none;z-index:60;
+}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+@media (prefers-reduced-motion: reduce){
+  .flipper{transition:none}
+  #toast{transition:none}
+}
+</style>
+</head>
+<body>
+<div id="app">
+<div class="frame">
+
+  <!-- ============ HOME ============ -->
+  <section class="screen on" id="s-home">
+    <div class="masthead">
+      <div class="eyebrow">Korean → English · drill</div>
+      <div class="wordmark">Script-<span>telling</span></div>
+      <p>영어 스크립트 따라하기</p>
+    </div>
+    <div class="scroll"><ul class="list" id="scriptList"></ul></div>
+    <div class="footbar">
+      <button class="btn solid kr" id="addBtn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        스크립트 추가
+      </button>
+      <button class="btn ghost" id="backupBtn" aria-label="백업">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+      </button>
+    </div>
+    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" hidden>
+    <input type="file" id="restoreInput" accept="application/json,.json" hidden>
+  </section>
+
+  <!-- ============ MODE ============ -->
+  <section class="screen" id="s-mode">
+    <div class="topbar">
+      <button class="iconbtn bare" id="modeBack" aria-label="뒤로">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <h1 id="modeTitle">—</h1>
+    </div>
+    <div class="scroll">
+      <div class="modewrap" id="modeCards"></div>
+      <div class="metaline" id="modeMeta"></div>
+      <div class="dangerzone">
+        <button id="resetProg">학습 기록 초기화</button>
+        <button id="delScript">스크립트 삭제</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ STUDY ============ -->
+  <section class="screen" id="s-study">
+    <div class="studytop">
+      <div class="tape" id="tape"></div>
+      <div class="pct" id="pct">0%</div>
+      <button class="iconbtn bare" id="exitBtn" aria-label="나가기">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="stage" id="stage">
+      <div class="cardwrap">
+        <div class="flipper" id="flipper">
+          <div class="face front">
+            <div class="head"><span class="speaker" id="spkF">—</span><span class="side"><span class="tag" id="tagF" hidden>REVIEW ×0</span></span></div>
+            <div class="rule"></div>
+            <div class="txt"><div class="frontstack"><p class="kor" id="korTxt"></p><p class="hint" id="hintTxt" hidden></p></div></div>
+          </div>
+          <div class="face back">
+            <div class="head">
+              <span class="speaker" id="spkB">—</span>
+              <span class="side">
+                <button class="iconbtn bare" id="copyBtn" aria-label="영어 대사 복사" style="width:32px;height:32px">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="1.6"/><path d="M6 15H5a1.6 1.6 0 0 1-1.6-1.6V5A1.6 1.6 0 0 1 5 3.4h8.4A1.6 1.6 0 0 1 15 5v1"/></svg>
+                </button>
+              </span>
+            </div>
+            <div class="rule"></div>
+            <div class="txt"><p class="en" id="enTxt"></p></div>
+          </div>
+        </div>
+      </div>
+      <div class="actions" id="actFront">
+        <button class="check" id="checkBtn" aria-label="확인하기">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5L20 7"/></svg>
+        </button>
+      </div>
+      <div class="actions" id="actBack" hidden>
+        <button class="act next" id="nextBtn">Next</button>
+        <button class="act review" id="reviewBtn">Review</button>
+        <button class="act clear" id="clearBtn" hidden>Clear</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ DONE ============ -->
+  <section class="screen" id="s-done">
+    <div class="done">
+      <div class="eyebrow" id="doneEyebrow">session complete</div>
+      <div class="k" id="doneTitle">학습 완료</div>
+      <div class="d" id="doneDesc"></div>
+      <div style="height:14px"></div>
+      <button class="btn solid kr" style="max-width:230px" id="doneBack">학습 유형으로 돌아가기</button>
+    </div>
+  </section>
+
+</div>
+</div>
+
+<div class="veil" id="veil">
+  <div class="sheet" id="sheet"></div>
+</div>
+<div id="toast"></div>
+
+<script>
+(function(){
+"use strict";
+var $ = function(id){ return document.getElementById(id); };
+var SHEETJS = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+var K_INDEX = "st.index";
+var TAPE_SEGMENTS = 36;
+var FREQ_THRESHOLD = 3;   /* 틀린 것만 복습에서 Review 3회 → 자주 틀리는 것 */
+var RANDOM_SIZE = 10;
+
+/* ---------------- storage ---------------- */
+function readJSON(key, fallback){
+  try{ var v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
+  catch(e){ return fallback; }
+}
+function writeJSON(key, val){
+  try{ localStorage.setItem(key, JSON.stringify(val)); return true; }
+  catch(e){ toast("저장 공간이 가득 찼어"); return false; }
+}
+function getIndex(){ return readJSON(K_INDEX, []); }
+function setIndex(v){ writeJSON(K_INDEX, v); }
+function getLines(id){ return readJSON("st.lines."+id, []); }
+function setLines(id, v){ return writeJSON("st.lines."+id, v); }
+function blankProg(){ return { pos:0, cycles:0, bpos:0, bcycles:0, stats:{} }; }
+function getProg(id){
+  var p = readJSON("st.prog."+id, null);
+  if(!p) p = blankProg();
+  if(!p.stats) p.stats = {};
+  if(p.bpos === undefined) p.bpos = 0;       /* 기본 학습(힌트) 진행 위치 */
+  if(p.bcycles === undefined) p.bcycles = 0; /* 기본 학습 회독 */
+  return p;
+}
+function setProg(id, p){ writeJSON("st.prog."+id, p); }
+function statOf(prog, i){
+  var s = prog.stats[i];
+  if(!s){ s = { rv:0, nx:0, rw:0, fq:0 }; prog.stats[i] = s; }
+  return s;
+}
+/* 틀린 것만 복습 대상: Review 누적이 Next 통과 누적보다 많은 대사 */
+function inWrong(s){ return s.rv > s.nx; }
+
+function wrongIds(prog, total){
+  var out = [];
+  for(var i=0;i<total;i++){
+    var s = prog.stats[i];
+    if(s && inWrong(s)) out.push(i);
+  }
+  return out;
+}
+function freqIds(prog, total){
+  var out = [];
+  for(var i=0;i<total;i++){
+    var s = prog.stats[i];
+    if(s && s.fq) out.push(i);
+  }
+  return out;
+}
+
+/* 문자열(화자명 등)로 파스텔 색 인덱스를 안정적으로 배정 */
+function hueOf(str){
+  var h = 0, s = str || "";
+  for(var i=0;i<s.length;i++){ h = (h*31 + s.charCodeAt(i)) & 0xffffffff; }
+  return "var(--p" + (Math.abs(h) % 8) + ")";
+}
+
+/* 기본 학습 힌트: 각 단어의 첫 글자만 남기고 나머지는 _, 공백·문장부호는 유지 */
+function makeHint(en){
+  var out = "", inWord = false;
+  for(var i=0;i<en.length;i++){
+    var ch = en[i];
+    if(/[A-Za-z0-9\u00C0-\u024F]/.test(ch)){
+      out += inWord ? "_" : ch;
+      inWord = true;
+    } else { out += ch; inWord = false; }
+  }
+  return out;
+}
+
+/* ---------------- app state ---------------- */
+var cur = { id:null, title:"", lines:[], prog:null };
+var ses = null;   /* { mode, ids, ptr, flipped, moved } */
+
+/* ---------------- screens ---------------- */
+var curScreen = "home";
+function show(name){
+  var ids = ["s-home","s-mode","s-study","s-done"];
+  for(var i=0;i<ids.length;i++){
+    var el = $(ids[i]);
+    if(ids[i] === "s-"+name) el.classList.add("on"); else el.classList.remove("on");
+  }
+  curScreen = name;
+}
+/* 앞으로 이동: 히스토리에 한 칸 쌓아서 기기 뒤로가기가 앱을 끄지 않고 이전 화면으로 가게 함 */
+function go(name){
+  show(name);
+  try{ history.pushState({ screen:name }, ""); }catch(e){}
+}
+/* 기기 뒤로가기(popstate): 되돌아간 상태(state.screen)에 맞춰 화면을 다시 그림 */
+function onPop(e){
+  /* 바텀시트가 열려 있으면 뒤로가기는 시트만 닫고 화면 전환은 막음 */
+  if($("veil").classList.contains("on")){
+    closeSheet();
+    try{ history.pushState({ screen:curScreen }, ""); }catch(err){}
+    return;
+  }
+  var target = (e && e.state && e.state.screen) ? e.state.screen : "home";
+  /* 학습 중이었다면 위치 저장하고 세션 종료 */
+  if(curScreen === "study" && ses){
+    if(ses.mode === "full"){ cur.prog.pos = ses.ptr; }
+    else if(ses.mode === "basic"){ cur.prog.bpos = ses.ptr; }
+    if(cur.prog) setProg(cur.id, cur.prog);
+    ses = null;
+  }
+  if(target === "study" || target === "done"){
+    /* 학습/완료 화면으로 되돌아가는 건 의미가 없으니 유형 화면으로 승격 */
+    renderMode(); show("mode");
+  } else if(target === "mode"){
+    renderMode(); show("mode");
+  } else {
+    renderHome(); show("home");
+  }
+}
+var toastTimer = null;
+function toast(msg){
+  var t = $("toast");
+  t.textContent = msg; t.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.classList.remove("on"); }, 1700);
+}
+
+/* ---------------- home ---------------- */
+function renderHome(){
+  var list = getIndex();
+  var ul = $("scriptList");
+  ul.innerHTML = "";
+  if(!list.length){
+    ul.innerHTML = '<li class="empty"><div class="big">아직 스크립트가 없어</div>'+
+      '<p>화자 · 한국어 · 영어 열이 있는 엑셀 파일을 추가하면<br>여기에 학습 목록으로 쌓여.</p></li>';
+    return;
+  }
+  for(var i=0;i<list.length;i++){
+    (function(item, n){
+      var prog = getProg(item.id);
+      var total = item.count || 1;
+      var pctFull = Math.round(prog.pos / total * 100);
+      var wrong = wrongIds(prog, total).length;
+      var li = document.createElement("li");
+      var b = document.createElement("button");
+      b.className = "row";
+      b.innerHTML =
+        '<span class="sw" style="background:'+ hueOf(item.id + item.title) +'"></span>'+
+        '<span class="body"><span class="t"></span>'+
+        '<span class="m">'+ total +'장 · '+ (prog.cycles+1) +'회독 · '+ pctFull +'%'+
+        (wrong ? ' · 복습 '+wrong : '') +'</span></span>'+
+        '<span class="arrow"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>';
+      b.querySelector(".t").textContent = item.title;
+      b.addEventListener("click", function(){ openScript(item.id); });
+      li.appendChild(b);
+      ul.appendChild(li);
+    })(list[i], i);
+  }
+}
+
+function openScript(id){
+  var list = getIndex(), item = null;
+  for(var i=0;i<list.length;i++) if(list[i].id === id) item = list[i];
+  if(!item){ toast("스크립트를 찾을 수 없어"); return; }
+  cur.id = id;
+  cur.title = item.title;
+  cur.lines = getLines(id);
+  cur.prog = getProg(id);
+  renderMode();
+  go("mode");
+}
+
+/* ---------------- mode select ---------------- */
+function tapeHTML(ratio){
+  var filled = Math.round(ratio * TAPE_SEGMENTS), h = "";
+  for(var i=0;i<TAPE_SEGMENTS;i++) h += '<i class="'+(i<filled?"f":"")+'"></i>';
+  return h;
+}
+function renderMode(){
+  $("modeTitle").textContent = cur.title;
+  var total = cur.lines.length;
+  var p = cur.prog;
+  var wrong = wrongIds(p, total).length;
+  var freq = freqIds(p, total).length;
+  var pctFull = total ? Math.round(p.pos/total*100) : 0;
+
+  var wrap = $("modeCards");
+  wrap.innerHTML = "";
+
+  wrap.appendChild(modeCard({
+    key:"basic", name:"기본 학습", count:total+"장",
+    sub:(p.bcycles+1)+"회독 · "+p.bpos+" / "+total+" 진행 · 힌트 표시",
+    tape:total ? p.bpos/total : 0, enabled: total>0
+  }));
+  wrap.appendChild(modeCard({
+    key:"full", name:"전체 학습", count:total+"장",
+    sub:(p.cycles+1)+"회독 · "+p.pos+" / "+total+" 진행",
+    tape:total ? p.pos/total : 0, enabled: total>0
+  }));
+  wrap.appendChild(modeCard({
+    key:"wrong", name:"틀린 것만 복습", count:wrong+"장",
+    sub: wrong ? "" : "Review를 누른 대사가 여기 쌓여",
+    enabled: wrong>0
+  }));
+  wrap.appendChild(modeCard({
+    key:"random", name:"랜덤 복습", count:Math.min(RANDOM_SIZE,total)+"장",
+    sub:"",
+    enabled: total>0
+  }));
+  wrap.appendChild(modeCard({
+    key:"freq", name:"자주 틀리는 것", count:freq+"장",
+    sub: freq ? "Clear를 누르면 목록에서 빠져" : "복습에서 Review "+FREQ_THRESHOLD+"번이면 여기로",
+    enabled: freq>0
+  }));
+
+  $("modeMeta").textContent = "전체 " + total + "장 · 전체 학습 " + pctFull + "% · 복습 " + wrong + " · 자주 " + freq;
+}
+function modeCard(o){
+  var tint = { basic:"var(--p0)", full:"var(--p1)", wrong:"var(--p2)", random:"var(--p3)", freq:"var(--p5)" }[o.key] || "var(--p1)";
+  var b = document.createElement("button");
+  b.className = "modecard";
+  b.disabled = !o.enabled;
+  b.innerHTML =
+    '<span class="sw" style="background:'+tint+'"></span>'+
+    '<span class="mbody">'+
+      '<span class="h"><span class="n"></span><span class="c"></span></span>'+
+      (o.sub ? '<span class="s"></span>' : '')+
+      (o.tape !== undefined ? '<span class="tape">'+tapeHTML(o.tape)+'</span>' : '')+
+    '</span>';
+  b.querySelector(".n").textContent = o.name;
+  b.querySelector(".c").textContent = o.count;
+  if(o.sub) b.querySelector(".s").textContent = o.sub;
+  b.addEventListener("click", function(){ startSession(o.key); });
+  return b;
+}
+
+/* ---------------- session ---------------- */
+function shuffled(n){
+  var a = [], i, j, t;
+  for(i=0;i<n;i++) a.push(i);
+  for(i=a.length-1;i>0;i--){ j = Math.floor(Math.random()*(i+1)); t=a[i]; a[i]=a[j]; a[j]=t; }
+  return a;
+}
+function startSession(mode){
+  var total = cur.lines.length, ids = [], ptr = 0;
+  if(mode === "full"){
+    for(var i=0;i<total;i++) ids.push(i);
+    ptr = Math.min(cur.prog.pos, total-1);
+  } else if(mode === "basic"){
+    for(var b=0;b<total;b++) ids.push(b);
+    ptr = Math.min(cur.prog.bpos, total-1);
+  } else if(mode === "wrong"){
+    ids = wrongIds(cur.prog, total);
+  } else if(mode === "random"){
+    ids = shuffled(total).slice(0, Math.min(RANDOM_SIZE, total));
+  } else if(mode === "freq"){
+    ids = freqIds(cur.prog, total);
+  }
+  if(!ids.length){ toast("학습할 대사가 없어"); return; }
+  ses = { mode:mode, ids:ids, ptr:ptr, moved:0 };
+  go("study");
+  renderCard();
+}
+function curLine(){ return cur.lines[ses.ids[ses.ptr]]; }
+function curStat(){ return statOf(cur.prog, ses.ids[ses.ptr]); }
+
+function renderCard(){
+  var line = curLine(), s = curStat();
+  var f = $("flipper");
+  f.classList.remove("flipped");
+  f.style.setProperty("--face-tint", hueOf(line.s || "—"));
+  $("actFront").hidden = false;
+  $("actBack").hidden = true;
+  $("clearBtn").hidden = (ses.mode !== "freq");
+
+  $("spkF").textContent = line.s || "";
+  $("spkB").textContent = line.s || "";
+  $("korTxt").textContent = line.k;
+  $("enTxt").textContent = line.e;
+  var hint = $("hintTxt");
+  if(ses.mode === "basic"){ hint.hidden = false; hint.textContent = makeHint(line.e); }
+  else hint.hidden = true;
+  var tags = $("tagF");
+  if(s.rv > 0){ tags.hidden = false; tags.textContent = "REVIEW ×" + s.rv; }
+  else tags.hidden = true;
+
+  var faces = document.querySelectorAll(".txt");
+  for(var i=0;i<faces.length;i++) faces[i].scrollTop = 0;
+
+  var ratio = ses.ids.length ? (ses.ptr) / ses.ids.length : 0;
+  $("tape").innerHTML = tapeHTML(ratio);
+  $("pct").textContent = Math.round(ratio*100) + "%  " + (ses.ptr+1) + "/" + ses.ids.length;
+}
+function flip(){
+  $("flipper").classList.add("flipped");
+  $("actFront").hidden = true;
+  $("actBack").hidden = false;
+}
+function advance(){
+  if(ses.mode === "full"){
+    cur.prog.pos = ses.ptr + 1;
+  } else if(ses.mode === "basic"){
+    cur.prog.bpos = ses.ptr + 1;
+  }
+  ses.ptr++;
+  if(ses.ptr >= ses.ids.length){
+    finish();
+  } else {
+    if(ses.mode === "full" || ses.mode === "basic"){ setProg(cur.id, cur.prog); }
+    renderCard();
+  }
+}
+function finish(){
+  var mode = ses.mode, n = ses.ids.length;
+  if(mode === "full"){
+    cur.prog.cycles += 1;
+    cur.prog.pos = 0;
+  } else if(mode === "basic"){
+    cur.prog.bcycles += 1;
+    cur.prog.bpos = 0;
+  }
+  setProg(cur.id, cur.prog);
+  var titles = { basic:"기본 학습 완주", full:"전체 학습 완주", wrong:"복습 한 바퀴 끝", random:"랜덤 10장 끝", freq:"자주 틀리는 것 끝" };
+  $("doneTitle").textContent = titles[mode] || "학습 완료";
+  var total = cur.lines.length;
+  var lines = [ n + "장 학습" ];
+  if(mode === "full") lines.push(cur.prog.cycles + "회독 완료 · 진행률 0%로 초기화");
+  if(mode === "basic") lines.push(cur.prog.bcycles + "회독 완료 · 진행률 0%로 초기화");
+  lines.push("남은 복습 " + wrongIds(cur.prog, total).length + "장 · 자주 틀리는 것 " + freqIds(cur.prog, total).length + "장");
+  $("doneDesc").innerHTML = lines.join("<br>");
+  ses = null;
+  go("done");
+}
+function exitStudy(){
+  /* 기기 뒤로가기와 동일하게 동작: onPop이 위치 저장 + 유형 화면 복귀를 처리 */
+  history.back();
+}
+
+/* actions on the back face */
+function doNext(){
+  var s = curStat();
+  if(ses.mode === "wrong"){
+    s.nx += 1;                       /* Review 누적만큼 통과하면 자동 해제 */
+  }
+  setProg(cur.id, cur.prog);
+  advance();
+}
+function doReview(){
+  var s = curStat();
+  s.rv += 1;
+  if(ses.mode === "wrong"){
+    s.rw += 1;
+    if(s.rw >= FREQ_THRESHOLD) s.fq = 1;
+  }
+  setProg(cur.id, cur.prog);
+  toast("복습 목록에 담았어 (누적 " + s.rv + "회)");
+  advance();
+}
+function doClear(){
+  var s = curStat();
+  s.fq = 0; s.rw = 0;
+  s.nx = s.rv;                       /* 자주 틀리는 것에서 해제하며 복습 목록에서도 정리 */
+  setProg(cur.id, cur.prog);
+  toast("목록에서 뺐어");
+  advance();
+}
+function doCopy(){
+  var text = "[영어 학습 질문] " + curLine().e;
+  var ok = function(){ toast("복사됨"); };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(ok, function(){ legacyCopy(text, ok); });
+  } else legacyCopy(text, ok);
+}
+function legacyCopy(text, ok){
+  var ta = document.createElement("textarea");
+  ta.value = text; ta.style.position="fixed"; ta.style.opacity="0";
+  document.body.appendChild(ta); ta.select();
+  try{ document.execCommand("copy"); ok(); }
+  catch(e){ toast("복사에 실패했어"); }
+  document.body.removeChild(ta);
+}
+
+/* ---------------- import ---------------- */
+var sheetjsPromise = null;
+function loadSheetJS(){
+  if(window.XLSX) return Promise.resolve(window.XLSX);
+  if(sheetjsPromise) return sheetjsPromise;
+  sheetjsPromise = new Promise(function(res, rej){
+    var s = document.createElement("script");
+    s.src = SHEETJS;
+    s.onload = function(){ res(window.XLSX); };
+    s.onerror = function(){ sheetjsPromise = null; rej(new Error("엑셀 리더를 불러오지 못했어. 온라인 상태에서 한 번만 열어주면 이후엔 오프라인에서도 돼.")); };
+    document.head.appendChild(s);
+  });
+  return sheetjsPromise;
+}
+function norm(v){ return (v === null || v === undefined) ? "" : String(v).replace(/\s+/g," ").trim(); }
+
+/* 헤더에서 화자 / 한국어 / 영어 열을 찾는다. 못 찾으면 열 순서로 추정 */
+function pickColumns(rows){
+  var speakerKeys = ["화자","speaker","등장인물","인물","name"];
+  var korKeys = ["kor","ko","한국어","한글","번역","korean","국문"];
+  var enKeys  = ["en","eng","영어","원문","english","영문"];
+  for(var r=0;r<Math.min(rows.length,10);r++){
+    var row = rows[r], map = { s:-1, k:-1, e:-1 };
+    for(var c=0;c<row.length;c++){
+      var v = norm(row[c]).toLowerCase();
+      if(!v) continue;
+      if(map.s<0 && speakerKeys.indexOf(v)>=0) map.s = c;
+      if(map.k<0 && korKeys.indexOf(v)>=0) map.k = c;
+      if(map.e<0 && enKeys.indexOf(v)>=0) map.e = c;
+    }
+    if(map.k>=0 && map.e>=0) return { header:r, map:map };
+  }
+  /* fallback: 마지막 두 열을 한국어 / 영어로, 그 앞 열을 화자로 */
+  var width = 0;
+  for(var i=0;i<rows.length;i++) width = Math.max(width, rows[i].length);
+  if(width < 2) return null;
+  return { header:-1, map:{ s: width>=3 ? width-3 : -1, k: width-2, e: width-1 } };
+}
+function parseRows(rows){
+  var picked = pickColumns(rows);
+  if(!picked) return [];
+  var m = picked.map, out = [], lastSpeaker = "";
+  for(var r=picked.header+1; r<rows.length; r++){
+    var row = rows[r] || [];
+    var k = norm(row[m.k]), e = norm(row[m.e]);
+    if(!k && !e) continue;
+    var s = m.s >= 0 ? norm(row[m.s]) : "";
+    if(s) lastSpeaker = s; else s = lastSpeaker;   /* 화자 칸이 비면 위 화자를 이어받음 */
+    out.push({ s:s, k:k, e:e });
+  }
+  return out;
+}
+function handleFile(file){
+  loadSheetJS().then(function(XLSX){
+    var reader = new FileReader();
+    reader.onload = function(ev){
+      var rows;
+      try{
+        var wb = XLSX.read(new Uint8Array(ev.target.result), { type:"array" });
+        var ws = wb.Sheets[wb.SheetNames[0]];
+        rows = XLSX.utils.sheet_to_json(ws, { header:1, blankrows:false, defval:"" });
+      }catch(err){ toast("파일을 읽지 못했어"); return; }
+      var lines = parseRows(rows);
+      if(!lines.length){ toast("한국어 / 영어 열을 찾지 못했어"); return; }
+      askTitle(file.name.replace(/\.[^.]+$/,""), lines);
+    };
+    reader.readAsArrayBuffer(file);
+  }, function(err){ toast(err.message); });
+}
+function askTitle(defaultTitle, lines){
+  openSheet(
+    '<div class="eyebrow">'+lines.length+'장의 카드를 찾았어</div>'+
+    '<h2>스크립트 제목</h2>'+
+    '<p>홈 화면 목록에 이 이름으로 표시돼.</p>'+
+    '<input type="text" id="titleIn" autocomplete="off">'+
+    '<div class="sheetbtns"><button class="btn ghost" style="flex:1" id="cancelT">취소</button>'+
+    '<button class="btn solid" id="okT">추가</button></div>',
+    function(){
+      $("titleIn").value = defaultTitle;
+      $("cancelT").addEventListener("click", closeSheet);
+      $("okT").addEventListener("click", function(){
+        var t = $("titleIn").value.trim() || defaultTitle;
+        saveScript(t, lines);
+        closeSheet();
+      });
+    }
+  );
+}
+function saveScript(title, lines){
+  var id = "s" + Date.now().toString(36);
+  if(!setLines(id, lines)) return;
+  var list = getIndex();
+  list.push({ id:id, title:title, count:lines.length, addedAt:Date.now() });
+  setIndex(list);
+  setProg(id, blankProg());
+  renderHome();
+  toast(title + " 추가 완료");
+}
+
+/* ---------------- backup ---------------- */
+function exportAll(){
+  var list = getIndex(), payload = { app:"script-telling", v:1, exportedAt:new Date().toISOString(), scripts:[] };
+  for(var i=0;i<list.length;i++){
+    payload.scripts.push({ meta:list[i], lines:getLines(list[i].id), prog:getProg(list[i].id) });
+  }
+  var blob = new Blob([JSON.stringify(payload)], { type:"application/json" });
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "script-telling-backup-" + new Date().toISOString().slice(0,10) + ".json";
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+  closeSheet();
+}
+function importAll(file){
+  var reader = new FileReader();
+  reader.onload = function(ev){
+    var data;
+    try{ data = JSON.parse(ev.target.result); }catch(e){ toast("백업 파일이 아니야"); return; }
+    if(!data || !data.scripts){ toast("백업 파일이 아니야"); return; }
+    var list = getIndex(), added = 0;
+    for(var i=0;i<data.scripts.length;i++){
+      var s = data.scripts[i], id = s.meta.id, dup = false;
+      for(var j=0;j<list.length;j++) if(list[j].id === id) dup = true;
+      if(dup) continue;
+      setLines(id, s.lines);
+      setProg(id, s.prog || blankProg());
+      list.push(s.meta);
+      added++;
+    }
+    setIndex(list);
+    renderHome();
+    toast(added + "개 스크립트를 불러왔어");
+  };
+  reader.readAsText(file);
+  closeSheet();
+}
+
+/* ---------------- bottom sheet ---------------- */
+function openSheet(html, after){
+  $("sheet").innerHTML = html;
+  $("veil").classList.add("on");
+  if(after) after();
+}
+function closeSheet(){ $("veil").classList.remove("on"); $("sheet").innerHTML = ""; }
+function confirmSheet(title, desc, okLabel, onOk){
+  openSheet(
+    '<h2>'+title+'</h2><p>'+desc+'</p>'+
+    '<div class="sheetbtns"><button class="btn ghost" style="flex:1" id="cno">취소</button>'+
+    '<button class="btn solid" id="cyes">'+okLabel+'</button></div>',
+    function(){
+      $("cno").addEventListener("click", closeSheet);
+      $("cyes").addEventListener("click", function(){ closeSheet(); onOk(); });
+    }
+  );
+}
+
+/* ---------------- wiring ---------------- */
+$("addBtn").addEventListener("click", function(){ $("fileInput").click(); });
+$("fileInput").addEventListener("change", function(e){
+  if(e.target.files && e.target.files[0]) handleFile(e.target.files[0]);
+  e.target.value = "";
+});
+$("backupBtn").addEventListener("click", function(){
+  openSheet(
+    '<h2>진행 상황 백업</h2><p>학습 기록은 이 브라우저 안에만 저장돼. 브라우저 데이터를 지우면 사라지니 가끔 파일로 내보내 둬.</p>'+
+    '<div class="sheetbtns"><button class="btn ghost" style="flex:1" id="bImport">불러오기</button>'+
+    '<button class="btn solid" id="bExport">내보내기</button></div>',
+    function(){
+      $("bExport").addEventListener("click", exportAll);
+      $("bImport").addEventListener("click", function(){ $("restoreInput").click(); });
+    }
+  );
+});
+$("restoreInput").addEventListener("change", function(e){
+  if(e.target.files && e.target.files[0]) importAll(e.target.files[0]);
+  e.target.value = "";
+});
+$("veil").addEventListener("click", function(e){ if(e.target === $("veil")) closeSheet(); });
+
+$("modeBack").addEventListener("click", function(){ history.back(); });
+$("resetProg").addEventListener("click", function(){
+  confirmSheet("학습 기록 초기화", cur.title + "의 진행률 · 회독 · 복습 기록을 모두 지워. 스크립트 자체는 남아.", "초기화", function(){
+    cur.prog = blankProg();
+    setProg(cur.id, cur.prog);
+    renderMode();
+    toast("초기화했어");
+  });
+});
+$("delScript").addEventListener("click", function(){
+  confirmSheet("스크립트 삭제", cur.title + "와 학습 기록을 모두 지워. 되돌릴 수 없어.", "삭제", function(){
+    var list = getIndex(), out = [];
+    for(var i=0;i<list.length;i++) if(list[i].id !== cur.id) out.push(list[i]);
+    setIndex(out);
+    localStorage.removeItem("st.lines."+cur.id);
+    localStorage.removeItem("st.prog."+cur.id);
+    renderHome();
+    history.back();
+    toast("삭제했어");
+  });
+});
+
+$("checkBtn").addEventListener("click", flip);
+$("nextBtn").addEventListener("click", doNext);
+$("reviewBtn").addEventListener("click", doReview);
+$("clearBtn").addEventListener("click", doClear);
+$("copyBtn").addEventListener("click", doCopy);
+$("exitBtn").addEventListener("click", exitStudy);
+$("doneBack").addEventListener("click", function(){ history.back(); });
+
+document.addEventListener("keydown", function(e){
+  if(!$("s-study").classList.contains("on")) return;
+  var back = !$("actBack").hidden;
+  if(e.key === " " || e.key === "Enter"){ e.preventDefault(); back ? doNext() : flip(); }
+  else if(e.key.toLowerCase() === "r" && back) doReview();
+  else if(e.key === "Escape") exitStudy();
+});
+
+window.addEventListener("popstate", onPop);
+try{ history.replaceState({ screen:"home" }, ""); }catch(e){}
+renderHome();
+
+if("serviceWorker" in navigator){
+  window.addEventListener("load", function(){
+    navigator.serviceWorker.register("./sw.js").catch(function(){});
+  });
+}
+})();
+</script>
+</body>
+</html>
