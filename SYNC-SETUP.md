@@ -77,10 +77,53 @@ Connect 버튼이 안 보이면 왼쪽 메뉴 맨 아래 **Project Settings**(�
    - 프로젝트 URL: 3번의 Project URL
    - Publishable key: 3번의 Publishable key (또는 anon 키)
    - 동기화 코드: **생성** 버튼을 눌러 코드를 하나 만든다 (예: `R62H-E2AJ-QELX-EBDF`). **이 코드를 메모해 둔다.**
-3. **저장하고 연결**. "동기화됨"으로 바뀌면 끝.
-4. **맥북에서도** 같은 주소로 앱을 열고 → 같은 칩을 눌러 → **URL·키는 동일하게, 동기화 코드도 폰과 똑같이** 입력(또는 붙여넣기) → 저장하고 연결.
+3. **저장하고 연결**. "동기화됨"으로 바뀌면 끝. "동기화 실패"가 뜨면 칩을 눌러 원인을 확인하고 아래 **문제 해결**을 본다.
+4. **맥북에서도** 같은 주소로 앱을 열고(아래 **맥북에서 열기**) → 같은 칩을 눌러 → **URL·키는 동일하게, 동기화 코드도 폰과 똑같이** 입력(또는 붙여넣기) → 저장하고 연결.
 
 이제 두 기기가 같은 코드를 공유하므로 진도가 자동으로 맞춰진다.
+
+---
+
+## 맥북에서 열기
+
+1. 앱 주소를 확인한다. GitHub 저장소 → **Settings → Pages** 맨 위 "Your site is live at …"에 나오는 주소다 (예: `https://아이디.github.io/저장소이름/`).
+2. 맥북의 Safari나 Chrome 주소창에 그 주소를 입력한다.
+3. 앱처럼 쓰려면:
+   - **Safari** (macOS Sonoma 이상): 메뉴 막대 **파일 → Dock에 추가**
+   - **Chrome**: 주소창 오른쪽의 설치 아이콘, 또는 **⋮ → 전송, 저장 및 공유 → 페이지를 앱으로 설치**
+4. Dock(또는 Launchpad)의 Script-telling 아이콘으로 실행한 뒤 위 4번처럼 동기화를 연결한다.
+
+키와 코드를 맥북으로 옮길 때는 폰 메모에 적어 AirDrop으로 보내거나, 맥북에서 Supabase에 직접 로그인해 Connect 버튼으로 키를 다시 복사하면 편하다.
+
+---
+
+## 문제 해결
+
+칩을 누르면 실패 원인과 오류 내용이 보인다. 설정 화면 맨 위의 **앱 버전**(예: `앱 v9`)도 함께 확인한다.
+
+**1. 앱이 최신 버전이 아닐 때** — 앱 버전이 안 보이거나 최신이 아니면, GitHub에 새 `index.html`과 `sw.js`를 올렸는지 확인하고 앱을 **완전히 닫았다가 다시 여는 것을 두 번** 한다. (v9부터는 한 번만 열어도 최신 버전이 뜬다.)
+
+**2. "동기화 함수가 없어" / "권한 문제" / "SQL이 예전 버전"** — Supabase SQL Editor에서 2단계 SQL을 한 번 더 실행한 다음, 아래도 실행한다.
+
+```sql
+grant usage on schema public to anon, authenticated;
+grant execute on function public.sync_pull(text)        to anon, authenticated;
+grant execute on function public.sync_push(text, jsonb) to anon, authenticated;
+notify pgrst, 'reload schema';
+```
+
+DB 쪽이 정상인지 확인하려면 아래를 실행해서 날짜·시간이 나오면 정상이다.
+
+```sql
+select public.sync_push('TEST-0000', '{"scripts":[]}'::jsonb);
+delete from public.st_sync where code_hash = encode(sha256(convert_to('TEST-0000','UTF8')),'hex');
+```
+
+**3. "키가 맞지 않아"** — Publishable key 전체(`sb_publishable_`부터 끝까지)를 정확히 복사했는지 확인한다. Supabase의 **Connect** 버튼에서 다시 복사해 붙여넣는 게 가장 확실하다.
+
+**4. "서버에 연결이 안 돼"** — 프로젝트 URL이 `https://xxxx.supabase.co` 형태로 정확한지 확인한다. Supabase 무료 프로젝트는 오래 안 쓰면 일시정지되는데, 그 경우 Supabase 대시보드에서 **Restore** 하면 된다.
+
+그래도 안 되면 칩을 눌렀을 때 나오는 **오류 내용** 줄을 그대로 알려주면 된다.
 
 ---
 
