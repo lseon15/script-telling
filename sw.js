@@ -1,5 +1,5 @@
 /* Script-telling service worker — 앱 껍데기와 엑셀 리더를 캐시해서 오프라인에서도 열리게 한다. */
-var CACHE = "script-telling-v4";
+var CACHE = "script-telling-v6";
 var SHELL = [
   "./",
   "./index.html",
