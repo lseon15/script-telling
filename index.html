@@ -94,6 +94,13 @@ svg{display:block}
 }
 .wordmark span{font-style:italic;color:var(--ink-2)}
 .masthead p{margin:0;font-size:13px;color:var(--ink-2);line-height:1.5}
+.synced{
+  display:inline-flex;align-items:center;gap:7px;margin-top:14px;padding:6px 11px 6px 9px;
+  border:1px solid var(--line);background:transparent;color:var(--ink-2);
+  font-family:var(--font-ui);font-size:10px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;
+}
+.synced::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ink-2)}
+.synced:active{transform:translateY(1px)}
 
 .list{list-style:none;margin:0;padding:0}
 .rowwrap{display:flex;align-items:stretch;border-bottom:1px solid var(--line);background:var(--paper)}
@@ -270,8 +277,15 @@ span.tape{display:flex}
 .sheet{
   width:100%;max-width:520px;background:var(--paper);border:1px solid var(--ink);border-bottom:none;
   padding:22px 20px calc(22px + env(safe-area-inset-bottom));
-  border-radius:0;
+  border-radius:0;max-height:88dvh;overflow-y:auto;
 }
+.sheet .flabel{
+  display:block;font-family:var(--font-ui);font-size:10px;font-weight:600;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-2);margin:0 0 5px;
+}
+.sheet .fieldrow{display:flex;gap:8px;align-items:stretch}
+.sheet .fieldrow input[type=text]{margin-bottom:14px}
+.sheet .fieldrow .btn{flex:none;padding:0 14px;margin-bottom:14px;font-family:var(--font-kr);font-size:13px}
 .sheet h2{font-family:var(--font-mix);font-size:20px;margin:6px 0 6px;font-weight:500}
 .sheet p{font-size:12.5px;color:var(--ink-2);margin:0 0 16px;line-height:1.6}
 .sheet .eyebrow{margin-bottom:2px;display:block}
@@ -309,6 +323,7 @@ span.tape{display:flex}
       <div class="eyebrow">Korean → English · drill</div>
       <div class="wordmark">Script-<span>telling</span></div>
       <p>영어 스크립트 따라하기</p>
+      <button class="synced" id="syncStatus" type="button">기기 간 동기화 꺼짐 · 설정</button>
     </div>
     <div class="scroll"><ul class="list" id="scriptList"></ul></div>
     <div class="footbar">
@@ -427,12 +442,19 @@ var FREQ_THRESHOLD = 3;   /* 틀린 것만 복습에서 Review 3회 → 자주 �
 var RANDOM_SIZE = 10;
 
 /* ---------------- storage ---------------- */
+var syncOnWrite = null;   /* 상태가 바뀔 때 동기화 모듈에 알림 (아래에서 연결) */
+var applyingRemote = false; /* 원격 데이터를 적용 중이면 변경 알림을 막음 */
 function readJSON(key, fallback){
   try{ var v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
   catch(e){ return fallback; }
 }
 function writeJSON(key, val){
-  try{ localStorage.setItem(key, JSON.stringify(val)); return true; }
+  try{
+    localStorage.setItem(key, JSON.stringify(val));
+    /* 학습 데이터(st.*)가 바뀌면 동기화 대상으로 표시 — 동기화 설정키는 제외 */
+    if(!applyingRemote && syncOnWrite && key.indexOf("st.") === 0 && key.indexOf("st.sync") !== 0) syncOnWrite(key);
+    return true;
+  }
   catch(e){ toast("저장 공간이 가득 찼어"); return false; }
 }
 function getIndex(){ return readJSON(K_INDEX, []); }
@@ -1136,11 +1158,59 @@ function saveScript(title, lines){
 }
 
 /* ---------------- backup ---------------- */
-function exportAll(){
+/* 현재 로컬 상태 전체를 하나의 객체로 수집 (백업·동기화 공용) */
+function collectState(){
   var list = getIndex(), payload = { app:"script-telling", v:1, exportedAt:new Date().toISOString(), scripts:[] };
   for(var i=0;i<list.length;i++){
     payload.scripts.push({ meta:list[i], lines:getLines(list[i].id), prog:getProg(list[i].id) });
   }
+  return payload;
+}
+/* 원격/백업 상태를 로컬에 반영. mode: "replace"(전체 교체) | "merge"(없는 스크립트만 추가) */
+function applyState(payload, mode){
+  if(!payload || !payload.scripts) return 0;
+  applyingRemote = true;
+  var n = 0;
+  try{
+    if(mode === "replace"){
+      var keep = {};
+      for(var i=0;i<payload.scripts.length;i++) keep[payload.scripts[i].meta.id] = 1;
+      /* 원격에 없는 로컬 스크립트 데이터 제거 */
+      var old = getIndex();
+      for(var j=0;j<old.length;j++){
+        if(!keep[old[j].id]){
+          localStorage.removeItem("st.lines."+old[j].id);
+          localStorage.removeItem("st.prog."+old[j].id);
+        }
+      }
+      var newIndex = [];
+      for(var k=0;k<payload.scripts.length;k++){
+        var s = payload.scripts[k];
+        setLines(s.meta.id, s.lines);
+        setProg(s.meta.id, s.prog || blankProg());
+        newIndex.push(s.meta);
+        n++;
+      }
+      setIndex(newIndex);
+    } else {
+      var list = getIndex(), have = {};
+      for(var a=0;a<list.length;a++) have[list[a].id] = 1;
+      for(var b=0;b<payload.scripts.length;b++){
+        var sc = payload.scripts[b];
+        if(have[sc.meta.id]) continue;
+        setLines(sc.meta.id, sc.lines);
+        setProg(sc.meta.id, sc.prog || blankProg());
+        list.push(sc.meta);
+        n++;
+      }
+      setIndex(list);
+    }
+  } finally { applyingRemote = false; }
+  return n;
+}
+
+function exportAll(){
+  var payload = collectState();
   var blob = new Blob([JSON.stringify(payload)], { type:"application/json" });
   var a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -1155,23 +1225,178 @@ function importAll(file){
     var data;
     try{ data = JSON.parse(ev.target.result); }catch(e){ toast("백업 파일이 아니야"); return; }
     if(!data || !data.scripts){ toast("백업 파일이 아니야"); return; }
-    var list = getIndex(), added = 0;
-    for(var i=0;i<data.scripts.length;i++){
-      var s = data.scripts[i], id = s.meta.id, dup = false;
-      for(var j=0;j<list.length;j++) if(list[j].id === id) dup = true;
-      if(dup) continue;
-      setLines(id, s.lines);
-      setProg(id, s.prog || blankProg());
-      list.push(s.meta);
-      added++;
-    }
-    setIndex(list);
+    var added = applyState(data, "merge");
     renderHome();
+    if(getSync()) scheduleSync(300);   /* 불러온 내용을 동기화에도 반영 */
     toast(added + "개 스크립트를 불러왔어");
   };
   reader.readAsText(file);
   closeSheet();
 }
+
+/* ================= 기기 간 동기화 (Supabase) ================= */
+/* 설정: { url, key, code } 를 로컬에 저장. 메타: { remoteTs, dirty } */
+function getSync(){ var s = readJSON("st.sync", null); return (s && s.url && s.key && s.code) ? s : null; }
+function setSync(v){ try{ localStorage.setItem("st.sync", JSON.stringify(v)); }catch(e){} }
+function clearSync(){ try{ localStorage.removeItem("st.sync"); localStorage.removeItem("st.syncMeta"); }catch(e){} }
+function getMeta(){ return readJSON("st.syncMeta", { remoteTs:null, dirty:false }); }
+function setMeta(m){ try{ localStorage.setItem("st.syncMeta", JSON.stringify(m)); }catch(e){} }
+
+var syncTimer = null, syncing = false;
+function setSyncStatus(txt){ var el = $("syncStatus"); if(el) el.textContent = txt; }
+function hhmm(){ var d = new Date(); function p(n){ return (n<10?"0":"")+n; } return p(d.getHours())+":"+p(d.getMinutes()); }
+function refreshSyncStatus(){
+  var el = $("syncStatus"); if(!el) return;
+  if(!getSync()){ el.textContent = "기기 간 동기화 꺼짐 · 설정"; return; }
+  if(!navigator.onLine){ el.textContent = "오프라인 · 연결되면 동기화"; return; }
+  var m = getMeta();
+  el.textContent = m.dirty ? "변경됨 · 곧 동기화" : ("동기화됨" + (m.remoteTs ? " · "+hhmm() : ""));
+}
+
+/* Supabase RPC 호출 */
+function sbRpc(fn, body){
+  var cfg = getSync();
+  if(!cfg) return Promise.reject(new Error("설정 없음"));
+  var base = cfg.url.replace(/\/+$/, "");
+  var headers = { "apikey":cfg.key, "Content-Type":"application/json", "Accept":"application/json" };
+  /* 예전 anon key(eyJ…, JWT)만 Authorization에도 넣음. 새 publishable key(sb_publishable_…)는 apikey 헤더만 */
+  if(cfg.key.indexOf("eyJ") === 0) headers["Authorization"] = "Bearer " + cfg.key;
+  return fetch(base + "/rest/v1/rpc/" + fn, {
+    method:"POST",
+    headers: headers,
+    body: JSON.stringify(body)
+  }).then(function(r){
+    if(!r.ok) return r.text().then(function(t){ throw new Error("HTTP "+r.status+" "+t.slice(0,120)); });
+    return r.json();
+  });
+}
+
+/* 로컬 변경 표시 → 디바운스 후 push */
+function markDirty(){
+  if(!getSync()) return;
+  var m = getMeta(); m.dirty = true; setMeta(m);
+  refreshSyncStatus();
+  scheduleSync(2500);
+}
+syncOnWrite = markDirty;
+
+function scheduleSync(delay){
+  if(!getSync()) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(function(){ pushNow(); }, delay || 2000);
+}
+
+function pushNow(){
+  var cfg = getSync(); if(!cfg || syncing) return Promise.resolve();
+  syncing = true; setSyncStatus("동기화 중…");
+  var payload = collectState();
+  return sbRpc("sync_push", { p_code: cfg.code, p_data: payload }).then(function(res){
+    var ts = (typeof res === "string") ? res : (res && res.sync_push) ? res.sync_push : (res && res[0]) ? res[0] : null;
+    var m = getMeta(); m.dirty = false; if(ts) m.remoteTs = ts; setMeta(m);
+    syncing = false; refreshSyncStatus();
+  }).catch(function(err){
+    syncing = false; setSyncStatus("동기화 실패 · 다시");
+  });
+}
+
+/* 원격을 받아 반영. 로컬 변경이 있으면 병합(스크립트 유실 방지) */
+function pullNow(opts){
+  var cfg = getSync(); if(!cfg || syncing) return Promise.resolve();
+  if(!navigator.onLine){ refreshSyncStatus(); return Promise.resolve(); }
+  syncing = true; if(opts && opts.loud) setSyncStatus("동기화 중…");
+  return sbRpc("sync_pull", { p_code: cfg.code }).then(function(rows){
+    var row = (rows && rows.length) ? rows[0] : null;
+    var m = getMeta();
+    if(!row){
+      syncing = false;
+      if(collectState().scripts.length){ return pushNow(); }  /* 원격 비어있음 → 로컬로 시드 */
+      refreshSyncStatus(); return;
+    }
+    var remoteChanged = (row.updated_at !== m.remoteTs);
+    if(!m.dirty && remoteChanged){
+      applyState(row.data, "replace");
+      m.remoteTs = row.updated_at; setMeta(m);
+      syncing = false; renderHomeIfVisible(); refreshSyncStatus();
+      if(opts && opts.loud) toast("최신 상태로 받아왔어");
+    } else if(m.dirty && remoteChanged){
+      applyState(row.data, "merge");   /* 양쪽 변경 — 스크립트는 병합, 진도는 로컬 우선 */
+      m.remoteTs = row.updated_at; setMeta(m);
+      syncing = false; renderHomeIfVisible();
+      return pushNow();
+    } else {
+      syncing = false;
+      if(m.dirty){ refreshSyncStatus(); return pushNow(); }
+      refreshSyncStatus();
+      if(opts && opts.loud) toast("이미 최신 상태야");
+    }
+  }).catch(function(err){
+    syncing = false; setSyncStatus("동기화 실패 · 다시");
+    if(opts && opts.loud) toast("동기화 실패 — 설정을 확인해줘");
+  });
+}
+
+function renderHomeIfVisible(){ if($("s-home").classList.contains("on")) renderHome(); }
+
+/* 랜덤 동기화 코드 생성 (옮겨 적기 쉬운 형태) */
+function genCode(){
+  var al = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", out = "";
+  var arr = (window.crypto && crypto.getRandomValues) ? crypto.getRandomValues(new Uint32Array(16)) : null;
+  for(var i=0;i<16;i++){
+    var r = arr ? arr[i] : Math.floor(Math.random()*4294967296);
+    out += al[r % al.length];
+    if(i===3 || i===7 || i===11) out += "-";
+  }
+  return out;   /* 예: ABCD-EFGH-JKLM-NPQR */
+}
+
+/* 동기화 설정 시트 */
+function openSyncSheet(){
+  var cfg = getSync() || { url:"", key:"", code:"" };
+  openSheet(
+    '<span class="eyebrow">기기 간 동기화</span>'+
+    '<h2>Supabase 동기화</h2>'+
+    '<p>폰과 맥북이 같은 코드로 진도를 자동으로 맞춰. 아래 3가지를 두 기기에 똑같이 입력하면 돼.</p>'+
+    '<label class="flabel">프로젝트 URL</label>'+
+    '<input type="text" id="syUrl" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="https://xxxx.supabase.co">'+
+    '<label class="flabel">Publishable key (또는 anon key)</label>'+
+    '<input type="text" id="syKey" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="sb_publishable_... 또는 eyJhbGci...">'+
+    '<label class="flabel">동기화 코드</label>'+
+    '<div class="fieldrow"><input type="text" id="syCode" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABCD-EFGH-JKLM-NPQR"><button class="btn ghost" id="syGen" type="button">생성</button></div>'+
+    '<div class="sheetbtns" style="margin-top:4px">'+
+      (getSync() ? '<button class="btn ghost" id="syOff" type="button">연결 해제</button>' : '')+
+      '<button class="btn solid" id="sySave" type="button">저장하고 연결</button>'+
+    '</div>'+
+    (getSync() ? '<div class="sheetbtns" style="margin-top:10px"><button class="btn ghost" id="syNow" type="button" style="flex:1">지금 동기화</button></div>' : ''),
+    function(){
+      $("syUrl").value = cfg.url; $("syKey").value = cfg.key; $("syCode").value = cfg.code;
+      $("syGen").addEventListener("click", function(){ $("syCode").value = genCode(); });
+      $("sySave").addEventListener("click", function(){
+        var url = $("syUrl").value.trim(), key = $("syKey").value.trim(), code = $("syCode").value.trim().toUpperCase();
+        if(!/^https:\/\/.+\.supabase\.co/.test(url)){ toast("URL을 확인해줘"); return; }
+        if(key.length < 20){ toast("키를 확인해줘"); return; }
+        if(key.indexOf("sb_secret_") === 0 || key.indexOf("service_role") >= 0){ toast("secret 키 말고 publishable 키를 넣어줘"); return; }
+        if(code.length < 8){ toast("동기화 코드가 너무 짧아"); return; }
+        setSync({ url:url, key:key, code:code });
+        setMeta({ remoteTs:null, dirty:false });
+        closeSheet(); refreshSyncStatus();
+        toast("연결했어 · 동기화 중…");
+        pullNow({ loud:true });
+      });
+      if($("syOff")) $("syOff").addEventListener("click", function(){
+        clearSync(); closeSheet(); refreshSyncStatus(); toast("동기화를 껐어");
+      });
+      if($("syNow")) $("syNow").addEventListener("click", function(){
+        closeSheet(); toast("동기화 중…"); pullNow({ loud:true });
+      });
+    }
+  );
+}
+
+/* 창이 다시 보이거나 온라인이 되면 원격 변경 확인 */
+document.addEventListener("visibilitychange", function(){ if(getSync() && !document.hidden) pullNow({}); });
+window.addEventListener("online", function(){ refreshSyncStatus(); if(getSync()) pullNow({}); });
+window.addEventListener("offline", refreshSyncStatus);
+window.addEventListener("pagehide", function(){ if(getSync() && getMeta().dirty) pushNow(); });
 
 /* ---------------- bottom sheet ---------------- */
 function openSheet(html, after){
@@ -1213,6 +1438,7 @@ $("restoreInput").addEventListener("change", function(e){
   if(e.target.files && e.target.files[0]) importAll(e.target.files[0]);
   e.target.value = "";
 });
+$("syncStatus").addEventListener("click", openSyncSheet);
 $("veil").addEventListener("click", function(e){ if(e.target === $("veil")) closeSheet(); });
 
 $("modeBack").addEventListener("click", function(){ history.back(); });
@@ -1268,6 +1494,8 @@ document.addEventListener("keydown", function(e){
 window.addEventListener("popstate", onPop);
 try{ history.replaceState({ screen:"home" }, ""); }catch(e){}
 renderHome();
+refreshSyncStatus();
+if(getSync()) pullNow({});   /* 시작 시 원격 변경 받아오기 */
 
 if("serviceWorker" in navigator){
   window.addEventListener("load", function(){
