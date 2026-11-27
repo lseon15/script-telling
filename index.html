@@ -286,6 +286,13 @@ span.tape{display:flex}
 .sheet .fieldrow{display:flex;gap:8px;align-items:stretch}
 .sheet .fieldrow input[type=text]{margin-bottom:14px}
 .sheet .fieldrow .btn{flex:none;padding:0 14px;margin-bottom:14px;font-family:var(--font-kr);font-size:13px}
+.sheet textarea{
+  width:100%;box-sizing:border-box;resize:vertical;padding:12px 13px;border:1px solid var(--line);background:var(--card);
+  color:var(--ink);border-radius:var(--radius);font-size:16px;line-height:1.5;font-family:var(--font-mix);margin-bottom:14px;
+}
+.sheet input[type=text]:focus,.sheet textarea:focus{outline:none;border-color:var(--ink)}
+.sheet .chk{display:flex;align-items:flex-start;gap:9px;margin:-6px 0 16px;font-size:12.5px;line-height:1.45;color:var(--ink-2)}
+.sheet .chk input{width:17px;height:17px;margin:1px 0 0;flex:none;accent-color:var(--ink)}
 .syncerr{border:1px solid var(--ink);background:var(--card);padding:12px 13px;margin:0 0 16px}
 .syncerr b{display:block;font-family:var(--font-ui);font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;margin-bottom:6px}
 .syncerr .h{display:block;font-size:13px;line-height:1.55;color:var(--ink)}
@@ -375,6 +382,9 @@ span.tape{display:flex}
         <div class="flipper" id="flipper">
           <div class="face front">
             <div class="head"><span class="speaker" id="spkF">—</span><span class="side"><span class="tag" id="tagF" hidden>REVIEW ×0</span>
+              <button class="headbtn" id="editBtnF" aria-label="이 카드 수정">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>
+              </button>
               <button class="headbtn" id="delBtnF" aria-label="이 카드 삭제">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-13M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg>
               </button></span></div>
@@ -392,6 +402,9 @@ span.tape{display:flex}
               <span class="side">
                 <button class="headbtn" id="copyBtn" aria-label="영어 대사 복사">
                   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="1.6"/><path d="M6 15H5a1.6 1.6 0 0 1-1.6-1.6V5A1.6 1.6 0 0 1 5 3.4h8.4A1.6 1.6 0 0 1 15 5v1"/></svg>
+                </button>
+                <button class="headbtn" id="editBtnB" aria-label="이 카드 수정">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>
                 </button>
                 <button class="headbtn" id="delBtnB" aria-label="이 카드 삭제">
                   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-13M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg>
@@ -444,7 +457,7 @@ var K_INDEX = "st.index";
 var TAPE_SEGMENTS = 36;
 var FREQ_THRESHOLD = 3;   /* 틀린 것만 복습에서 Review 3회 → 자주 틀리는 것 */
 var RANDOM_SIZE = 10;
-var APP_VERSION = "v9";   /* 업데이트가 폰에 적용됐는지 확인용 — sw.js 캐시 버전과 맞춤 */
+var APP_VERSION = "v10";   /* 업데이트가 폰에 적용됐는지 확인용 — sw.js 캐시 버전과 맞춤 */
 
 /* ---------------- storage ---------------- */
 var syncOnWrite = null;   /* 상태가 바뀔 때 동기화 모듈에 알림 (아래에서 연결) */
@@ -1047,6 +1060,62 @@ function undoDelete(){
   }
   toast("되돌렸어");
 }
+/* ---- 카드 수정: 화자·한국어·영어를 고치고 스크립트에 저장 (동기화에도 반영) ---- */
+function refreshCardText(){
+  var line = curLine();
+  $("flipper").style.setProperty("--face-tint", hueOf(line.s || "—"));
+  $("spkF").textContent = line.s || "";
+  $("spkB").textContent = line.s || "";
+  $("korTxt").textContent = line.k;
+  $("enTxt").textContent = line.e;
+  if(ses.mode === "basic") $("hintTxt").textContent = makeHint(line.e);
+  if(ses.mode === "write") $("blankTxt").textContent = makeBlank(line.e);
+}
+function openEditSheet(){
+  if(!ses) return;
+  var idx = ses.ids[ses.ptr], line = cur.lines[idx];
+  var oldS = line.s || "";
+  var same = 0;
+  if(oldS) for(var i=0;i<cur.lines.length;i++) if((cur.lines[i].s || "") === oldS) same++;
+  openSheet(
+    '<span class="eyebrow">카드 수정</span>'+
+    '<h2>이 대사 고치기</h2>'+
+    '<p>저장하면 스크립트에 바로 반영돼. 학습 기록(진도·복습)은 그대로 유지돼.</p>'+
+    '<label class="flabel">화자</label>'+
+    '<input type="text" id="edS" autocomplete="off" spellcheck="false">'+
+    (same > 1 ? '<label class="chk"><input type="checkbox" id="edAll"><span id="edAllLbl"></span></label>' : '')+
+    '<label class="flabel">한국어</label>'+
+    '<textarea id="edK" rows="3"></textarea>'+
+    '<label class="flabel">영어</label>'+
+    '<textarea id="edE" rows="3" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>'+
+    '<div class="sheetbtns"><button class="btn ghost" style="flex:1" id="edCancel" type="button">취소</button>'+
+    '<button class="btn solid" id="edSave" type="button">저장</button></div>',
+    function(){
+      $("edS").value = oldS; $("edK").value = line.k; $("edE").value = line.e;
+      if($("edAllLbl")) $("edAllLbl").textContent = "이 스크립트의 '" + oldS + "' " + same + "장 모두 이 이름으로 바꾸기";
+      $("edCancel").addEventListener("click", closeSheet);
+      $("edSave").addEventListener("click", function(){
+        var s = $("edS").value.replace(/\s+/g, " ").trim();
+        var k = $("edK").value.replace(/\s+/g, " ").trim();
+        var e = $("edE").value.replace(/\s+/g, " ").trim();
+        if(!k){ toast("한국어 문장을 비울 수 없어"); return; }
+        if(!e){ toast("영어 문장을 비울 수 없어"); return; }
+        var all = $("edAll") && $("edAll").checked && s !== oldS;
+        var renamed = 0;
+        if(all){
+          for(var j=0;j<cur.lines.length;j++){
+            if((cur.lines[j].s || "") === oldS){ cur.lines[j].s = s; renamed++; }
+          }
+        }
+        line.s = s; line.k = k; line.e = e;
+        setLines(cur.id, cur.lines);
+        closeSheet();
+        refreshCardText();
+        toast(all ? ("수정했어 · 화자 " + renamed + "장 변경") : "수정했어");
+      });
+    }
+  );
+}
 function doCopy(){
   var text = "[영어 학습 질문] " + curLine().e;
   var ok = function(){ toast("복사됨"); };
@@ -1518,11 +1587,15 @@ $("clearBtn").addEventListener("click", doClear);
 $("copyBtn").addEventListener("click", doCopy);
 $("delBtnF").addEventListener("click", doDelete);
 $("delBtnB").addEventListener("click", doDelete);
+$("editBtnF").addEventListener("click", openEditSheet);
+$("editBtnB").addEventListener("click", openEditSheet);
 $("exitBtn").addEventListener("click", exitStudy);
 $("doneBack").addEventListener("click", function(){ history.back(); });
 
 document.addEventListener("keydown", function(e){
   if(!$("s-study").classList.contains("on")) return;
+  /* 수정창 등 시트가 열려 있으면 학습 단축키는 쉬고, Esc는 시트만 닫음 */
+  if($("veil").classList.contains("on")){ if(e.key === "Escape") closeSheet(); return; }
   /* 입력창에 타이핑 중이면 단축키가 가로채지 않도록 (쓰기 모드) */
   var tn = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
   if(tn === "textarea" || tn === "input"){

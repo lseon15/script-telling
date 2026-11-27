@@ -1,7 +1,7 @@
 /* Script-telling service worker
    - 화면(HTML)은 네트워크 우선: 온라인이면 항상 최신 버전을 받고, 오프라인일 때만 캐시 사용
    - 아이콘·엑셀 리더 등 나머지는 캐시 우선 */
-var CACHE = "script-telling-v9";
+var CACHE = "script-telling-v10";
 var SHELL = [
   "./",
   "./index.html",
