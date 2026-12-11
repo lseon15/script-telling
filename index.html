@@ -171,7 +171,13 @@ span.tape{display:flex}
 
 /* ---------- study ---------- */
 .studytop{padding:13px 18px 11px;display:flex;align-items:center;gap:14px}
-.studytop .tape{flex:1;margin:0}
+.studytop .tape{flex:1;margin:0;min-width:40px}
+.hinttog{
+  flex:none;padding:6px 10px;border:1px solid var(--ink);background:var(--ink);color:var(--paper);
+  font-family:var(--font-ui);font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
+}
+.hinttog.off{background:transparent;color:var(--ink-2);border-color:var(--line)}
+.hinttog:active{transform:translateY(1px)}
 .studytop .pct{font-family:var(--font-serif);font-size:13px;color:var(--ink-2);min-width:70px;font-variant-numeric:tabular-nums}
 .stage{flex:1;display:flex;flex-direction:column;justify-content:center;padding:6px 18px 0;min-height:0}
 
@@ -373,6 +379,7 @@ span.tape{display:flex}
     <div class="studytop">
       <div class="tape" id="tape"></div>
       <div class="pct" id="pct">0%</div>
+      <button class="hinttog" id="hintTog" type="button" hidden aria-pressed="true">힌트 ON</button>
       <button class="iconbtn bare" id="exitBtn" aria-label="나가기">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
       </button>
@@ -457,7 +464,7 @@ var K_INDEX = "st.index";
 var TAPE_SEGMENTS = 36;
 var FREQ_THRESHOLD = 3;   /* 틀린 것만 복습에서 Review 3회 → 자주 틀리는 것 */
 var RANDOM_SIZE = 10;
-var APP_VERSION = "v10";   /* 업데이트가 폰에 적용됐는지 확인용 — sw.js 캐시 버전과 맞춤 */
+var APP_VERSION = "v12";   /* 업데이트가 폰에 적용됐는지 확인용 — sw.js 캐시 버전과 맞춤 */
 
 /* ---------------- storage ---------------- */
 var syncOnWrite = null;   /* 상태가 바뀔 때 동기화 모듈에 알림 (아래에서 연결) */
@@ -552,7 +559,16 @@ function makeBlank(en){
   return out;
 }
 /* 채점용 정규화: 앞뒤 공백 제거 + 연속 공백 1칸으로. 대소문자·문장부호는 그대로(정확 입력 요구) */
-function normWrite(s){ return (s || "").replace(/\s+/g, " ").trim(); }
+/* 휘어진 따옴표·긴 줄표·말줄임표 등 모양만 다른 글자는 같은 글자로 보고 채점 */
+function normWrite(s){
+  return (s || "")
+    .replace(/[\u2018\u2019\u201A\u201B\u2032\u00B4\u0060]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u201F\u2033]/g, '"')
+    .replace(/[\u2010\u2011\u2012\u2013\u2014\u2015\u2212]/g, "-")
+    .replace(/\u2026/g, "...")
+    .replace(/[\u00A0\u2007\u202F]/g, " ")
+    .replace(/\s+/g, " ").trim();
+}
 
 /* ---------------- app state ---------------- */
 var cur = { id:null, title:"", lines:[], prog:null };
@@ -873,6 +889,23 @@ function startSession(mode){
 function curLine(){ return cur.lines[ses.ids[ses.ptr]]; }
 function curStat(){ return statOf(cur.prog, ses.ids[ses.ptr]); }
 
+/* 쓰기 모드 글자수 힌트 켜기/끄기 — 이 기기에만 기억 (동기화 대상 아님) */
+function writeHintOn(){ try{ return localStorage.getItem("pref.writeHint") !== "off"; }catch(e){ return true; } }
+function applyWriteHint(){
+  var on = writeHintOn(), b = $("hintTog");
+  $("blankTxt").hidden = !on;
+  b.textContent = on ? "힌트 ON" : "힌트 OFF";
+  b.classList.toggle("off", !on);
+  b.setAttribute("aria-pressed", on ? "true" : "false");
+}
+function toggleWriteHint(){
+  try{ localStorage.setItem("pref.writeHint", writeHintOn() ? "off" : "on"); }catch(e){}
+  applyWriteHint();
+  /* 앞면에서 타이핑 중이었다면 입력창으로 다시 포커스 */
+  if(ses && ses.mode === "write" && !$("flipper").classList.contains("flipped")){
+    try{ $("writeIn").focus({ preventScroll:true }); }catch(e){}
+  }
+}
 function renderCard(){
   var line = curLine(), s = curStat();
   var f = $("flipper");
@@ -894,6 +927,7 @@ function renderCard(){
   if(ses.mode === "write"){
     wz.hidden = false;
     $("blankTxt").textContent = makeBlank(line.e);
+    applyWriteHint();
     $("writeIn").value = "";
     wr.hidden = true; wr.className = "wresult"; wr.textContent = "";
     setTimeout(function(){ try{ $("writeIn").focus({ preventScroll:true }); }catch(e){ $("writeIn").focus(); } }, 60);
@@ -901,6 +935,7 @@ function renderCard(){
     wz.hidden = true;
     wr.hidden = true;
   }
+  $("hintTog").hidden = (ses.mode !== "write");
   var tags = $("tagF");
   if(s.rv > 0){ tags.hidden = false; tags.textContent = "REVIEW ×" + s.rv; }
   else tags.hidden = true;
@@ -1588,6 +1623,7 @@ $("copyBtn").addEventListener("click", doCopy);
 $("delBtnF").addEventListener("click", doDelete);
 $("delBtnB").addEventListener("click", doDelete);
 $("editBtnF").addEventListener("click", openEditSheet);
+$("hintTog").addEventListener("click", toggleWriteHint);
 $("editBtnB").addEventListener("click", openEditSheet);
 $("exitBtn").addEventListener("click", exitStudy);
 $("doneBack").addEventListener("click", function(){ history.back(); });
@@ -1604,6 +1640,7 @@ document.addEventListener("keydown", function(e){
   }
   var back = !$("actBack").hidden;
   if(e.key === " " || e.key === "Enter"){ e.preventDefault(); back ? doNext() : onCheck(); }
+  else if(e.key === "Tab" && back){ e.preventDefault(); doReview(); }
   else if(e.key.toLowerCase() === "r" && back) doReview();
   else if(e.key === "Escape") exitStudy();
 });
