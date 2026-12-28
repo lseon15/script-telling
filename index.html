@@ -252,6 +252,10 @@ span.tape{display:flex}
 }
 .wresult.ok{color:var(--paper);background:var(--ink)}
 .wresult.no{color:var(--ink);background:transparent}
+.alts{margin-top:16px;padding-top:12px;border-top:1px dashed var(--line)}
+.alts b{display:block;font-family:var(--font-ui);font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2);margin-bottom:6px}
+.alts span{display:block;font-family:var(--font-serif);font-size:17px;line-height:1.5;color:var(--ink-2)}
+.sheet .fhelp{display:block;font-size:11.5px;color:var(--ink-2);margin:-8px 0 14px;line-height:1.5}
 .wresult .you{
   display:block;margin-top:7px;font-family:var(--font-serif);font-size:16px;font-weight:400;
   letter-spacing:0;text-transform:none;color:var(--ink-2);
@@ -428,7 +432,7 @@ span.tape{display:flex}
               </span>
             </div>
             <div class="rule"></div>
-            <div class="txt"><div class="backstack"><p class="wresult" id="wResult" hidden></p><p class="en" id="enTxt"></p></div></div>
+            <div class="txt"><div class="backstack"><p class="wresult" id="wResult" hidden></p><p class="en" id="enTxt"></p><div class="alts" id="altTxt" hidden></div></div></div>
           </div>
         </div>
       </div>
@@ -473,7 +477,7 @@ var K_INDEX = "st.index";
 var TAPE_SEGMENTS = 36;
 var FREQ_THRESHOLD = 3;   /* 틀린 것만 복습에서 Review 3회 → 자주 틀리는 것 */
 var RANDOM_SIZE = 10;
-var APP_VERSION = "v15";   /* 업데이트가 폰에 적용됐는지 확인용 — sw.js 캐시 버전과 맞춤 */
+var APP_VERSION = "v16";   /* 업데이트가 폰에 적용됐는지 확인용 — sw.js 캐시 버전과 맞춤 */
 
 /* ---------------- storage ---------------- */
 var syncOnWrite = null;   /* 상태가 바뀔 때 동기화 모듈에 알림 (아래에서 연결) */
@@ -958,6 +962,7 @@ function renderCard(){
   $("spkB").textContent = line.s || "";
   $("korTxt").textContent = line.k;
   $("enTxt").textContent = line.e;
+  renderAlts(line);
   var hint = $("hintTxt");
   if(ses.mode === "basic"){ hint.hidden = false; hint.textContent = makeHint(line.e); }
   else hint.hidden = true;
@@ -994,7 +999,8 @@ function onCheck(){
 function doWriteCheck(){
   var line = curLine();
   var typed = $("writeIn").value;
-  var correct = normWrite(typed) === normWrite(line.e);
+  var t = normWrite(typed), cands = [line.e].concat(altsOf(line)), correct = false;
+  for(var ci=0; ci<cands.length; ci++){ if(t === normWrite(cands[ci])){ correct = true; break; } }
   try{ $("writeIn").blur(); }catch(e){}
   var wr = $("wResult");
   wr.hidden = false;
@@ -1121,6 +1127,16 @@ function undoDelete(){
   toast("되돌렸어");
 }
 /* ---- 카드 수정: 화자·한국어·영어를 고치고 스크립트에 저장 (동기화에도 반영) ---- */
+/* 다른 정답 목록 (쓰기 채점에서 함께 인정) */
+function altsOf(line){ return (line && line.alt && line.alt.length) ? line.alt : []; }
+function renderAlts(line){
+  var box = $("altTxt"), a = altsOf(line);
+  box.innerHTML = "";
+  if(!a.length){ box.hidden = true; return; }
+  var t = document.createElement("b"); t.textContent = "다른 정답"; box.appendChild(t);
+  for(var i=0;i<a.length;i++){ var sp = document.createElement("span"); sp.textContent = a[i]; box.appendChild(sp); }
+  box.hidden = false;
+}
 function refreshCardText(){
   var line = curLine();
   $("flipper").style.setProperty("--face-tint", hueOf(line.s || "—"));
@@ -1128,6 +1144,7 @@ function refreshCardText(){
   $("spkB").textContent = line.s || "";
   $("korTxt").textContent = line.k;
   $("enTxt").textContent = line.e;
+  renderAlts(line);
   if(ses.mode === "basic") $("hintTxt").textContent = makeHint(line.e);
   if(toolsMode()) $("blankTxt").textContent = makeBlank(line.e);
 }
@@ -1148,10 +1165,14 @@ function openEditSheet(){
     '<textarea id="edK" rows="3"></textarea>'+
     '<label class="flabel">영어</label>'+
     '<textarea id="edE" rows="3" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>'+
+    '<label class="flabel">다른 정답 (선택)</label>'+
+    '<textarea id="edAlt" rows="3" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="한 줄에 하나씩"></textarea>'+
+    '<span class="fhelp">쓰기 채점에서 위 영어 문장 대신 이것과 일치해도 정답이 돼. 한 줄에 하나씩 적어줘.</span>'+
     '<div class="sheetbtns"><button class="btn ghost" style="flex:1" id="edCancel" type="button">취소</button>'+
     '<button class="btn solid" id="edSave" type="button">저장</button></div>',
     function(){
       $("edS").value = oldS; $("edK").value = line.k; $("edE").value = line.e;
+      $("edAlt").value = altsOf(line).join("\n");
       if($("edAllLbl")) $("edAllLbl").textContent = "이 스크립트의 '" + oldS + "' " + same + "장 모두 이 이름으로 바꾸기";
       $("edCancel").addEventListener("click", closeSheet);
       $("edSave").addEventListener("click", function(){
@@ -1167,11 +1188,17 @@ function openEditSheet(){
             if((cur.lines[j].s || "") === oldS){ cur.lines[j].s = s; renamed++; }
           }
         }
+        var alts = [], seen = {}; seen[normWrite(e)] = 1;
+        $("edAlt").value.split(/\n+/).forEach(function(a){
+          a = a.replace(/\s+/g, " ").trim(); var key = normWrite(a);
+          if(a && !seen[key]){ seen[key] = 1; alts.push(a); }
+        });
         line.s = s; line.k = k; line.e = e;
+        if(alts.length) line.alt = alts; else delete line.alt;
         setLines(cur.id, cur.lines);
         closeSheet();
         refreshCardText();
-        toast(all ? ("수정했어 · 화자 " + renamed + "장 변경") : "수정했어");
+        toast((all ? ("수정했어 · 화자 " + renamed + "장 변경") : "수정했어") + (alts.length ? " · 다른 정답 " + alts.length + "개" : ""));
       });
     }
   );
