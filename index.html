@@ -252,6 +252,8 @@ span.tape{display:flex}
 }
 .wresult.ok{color:var(--paper);background:var(--ink)}
 .wresult.no{color:var(--ink);background:transparent}
+.bad{color:#B3261E;font-weight:600}
+.miss{color:#B3261E;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
 .alts{margin-top:16px;padding-top:12px;border-top:1px dashed var(--line)}
 .alts b{display:block;font-family:var(--font-ui);font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2);margin-bottom:6px}
 .alts span{display:block;font-family:var(--font-serif);font-size:17px;line-height:1.5;color:var(--ink-2)}
@@ -477,7 +479,7 @@ var K_INDEX = "st.index";
 var TAPE_SEGMENTS = 36;
 var FREQ_THRESHOLD = 3;   /* 틀린 것만 복습에서 Review 3회 → 자주 틀리는 것 */
 var RANDOM_SIZE = 10;
-var APP_VERSION = "v16";   /* 업데이트가 폰에 적용됐는지 확인용 — sw.js 캐시 버전과 맞춤 */
+var APP_VERSION = "v17";   /* 업데이트가 폰에 적용됐는지 확인용 — sw.js 캐시 버전과 맞춤 */
 
 /* ---------------- storage ---------------- */
 var syncOnWrite = null;   /* 상태가 바뀔 때 동기화 모듈에 알림 (아래에서 연결) */
@@ -1009,11 +1011,28 @@ function doWriteCheck(){
     wr.textContent = "정답 ✓";
   } else {
     wr.className = "wresult no";
-    var mine = normWrite(typed);
-    wr.innerHTML = "오답 ✗";
+    wr.textContent = "오답 ✗";
     var you = document.createElement("span");
     you.className = "you";
-    you.textContent = "입력: " + (mine || "—");
+    var ttoks = rawToks(typed);
+    if(!ttoks.length){ you.textContent = "입력: —"; }
+    else {
+      /* 가장 비슷한 정답(원래 정답 또는 다른 정답)과 비교 */
+      var tn = ttoks.map(normWrite), best = null;
+      for(var bi=0; bi<cands.length; bi++){
+        var ct = rawToks(cands[bi]), mk = lcsKeep(tn, ct.map(normWrite));
+        if(!best || mk.len > best.mk.len) best = { ci:bi, ct:ct, mk:mk };
+      }
+      you.appendChild(document.createTextNode("입력: "));
+      var mineEl = document.createElement("span");
+      paintToks(mineEl, ttoks, best.mk.a, "bad");
+      you.appendChild(mineEl);
+      if(best.ci === 0) paintToks($("enTxt"), best.ct, best.mk.b, "miss");
+      else {
+        var altSpans = $("altTxt").querySelectorAll("span");
+        if(altSpans[best.ci-1]) paintToks(altSpans[best.ci-1], best.ct, best.mk.b, "miss");
+      }
+    }
     wr.appendChild(you);
   }
   flip();
@@ -1127,6 +1146,30 @@ function undoDelete(){
   toast("되돌렸어");
 }
 /* ---- 카드 수정: 화자·한국어·영어를 고치고 스크립트에 저장 (동기화에도 반영) ---- */
+/* ---- 오답 단어 표시: 입력과 정답을 단어 단위로 비교(LCS) ---- */
+function rawToks(str){ var t = (str || "").replace(/\s+/g, " ").trim(); return t ? t.split(" ") : []; }
+function lcsKeep(a, b){
+  var n = a.length, m = b.length, i, j, dp = [];
+  for(i=0;i<=n;i++){ dp.push(new Array(m+1).fill(0)); }
+  for(i=n-1;i>=0;i--) for(j=m-1;j>=0;j--)
+    dp[i][j] = (a[i] === b[j]) ? dp[i+1][j+1] + 1 : Math.max(dp[i+1][j], dp[i][j+1]);
+  var ka = new Array(n).fill(false), kb = new Array(m).fill(false);
+  i = 0; j = 0;
+  while(i < n && j < m){
+    if(a[i] === b[j]){ ka[i] = kb[j] = true; i++; j++; }
+    else if(dp[i+1][j] >= dp[i][j+1]) i++;
+    else j++;
+  }
+  return { a:ka, b:kb, len:dp[0][0] };
+}
+function paintToks(el, toks, keep, cls){
+  el.textContent = "";
+  for(var i=0;i<toks.length;i++){
+    if(i) el.appendChild(document.createTextNode(" "));
+    if(keep[i]) el.appendChild(document.createTextNode(toks[i]));
+    else { var sp = document.createElement("span"); sp.className = cls; sp.textContent = toks[i]; el.appendChild(sp); }
+  }
+}
 /* 다른 정답 목록 (쓰기 채점에서 함께 인정) */
 function altsOf(line){ return (line && line.alt && line.alt.length) ? line.alt : []; }
 function renderAlts(line){
